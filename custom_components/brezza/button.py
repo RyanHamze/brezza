@@ -51,7 +51,7 @@ class BrezzaRefreshButton(BrezzaEntity, ButtonEntity):
     async def async_press(self) -> None:
         """Refresh."""
         try:
-            await self.machine.async_refresh()
+            await self.machine.async_refresh_or_reauth()
         except BrezzaError as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="cannot_connect"

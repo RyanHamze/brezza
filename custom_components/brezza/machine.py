@@ -244,6 +244,10 @@ class BrezzaMachine:
             self._remember(last_bottle=newest.get("id"))
             self.last_bottle = newest
 
+        elif log is not None and "last_bottle" not in self._memory:
+            # No history yet, so the first bottle to appear is a new one.
+            self._remember(last_bottle=0)
+
         if self.alert("bottleMissing"):
             self._remember(full=False, bottle_missing_at=dt_util.utcnow().timestamp())
 
@@ -253,9 +257,17 @@ class BrezzaMachine:
                 self._hass, self._async_refresh_quietly(), "brezza_refresh"
             )
 
-    async def _async_refresh_quietly(self) -> None:
+    async def async_refresh_or_reauth(self) -> None:
+        """Refresh, and ask to sign in again if the cloud rejects the sign-in."""
         try:
             await self.async_refresh()
+        except BrezzaAuthError:
+            self._entry.async_start_reauth(self._hass)
+            raise
+
+    async def _async_refresh_quietly(self) -> None:
+        try:
+            await self.async_refresh_or_reauth()
         except BrezzaError as err:
             _LOGGER.debug("Could not refresh %s: %s", self.title, err)
 
@@ -342,7 +354,7 @@ class BrezzaMachine:
         """Start a saved bottle, chosen by its ID or by its settings."""
         async with self._make_lock:
             try:
-                await self.async_refresh()
+                await self.async_refresh_or_reauth()
             except BrezzaError as err:
                 raise HomeAssistantError(
                     translation_domain=DOMAIN, translation_key="cannot_connect"

@@ -395,3 +395,35 @@ async def test_expired_sign_in_asks_again(hass, cloud, aioclient_mock):
     assert result["reason"] == "reauth_successful"
     assert entry.data["refresh_token"] == "new"
     assert entry.state is ConfigEntryState.LOADED
+
+
+async def test_first_ever_bottle_made_while_not_watching(hass, cloud):
+    cloud.log = []
+    entry = MockConfigEntry(domain=DOMAIN, title="me", data={"refresh_token": "old"})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await settle(hass)
+    assert hass.states.get(STATUS).state == "ready"
+    cloud.log = [cloud.made(1, time.time())]
+    with pytest.raises(ServiceValidationError):
+        await make(hass, bottle_id=1)
+    assert cloud.started == []
+
+
+@pytest.mark.parametrize("button", ["make", "refresh"])
+async def test_rejected_sign_in_while_running(hass, cloud, entry, button):
+    cloud.read_error = BrezzaAuthError("HTTP 401")
+    with pytest.raises(HomeAssistantError):
+        if button == "make":
+            await make(hass, bottle_id=1)
+        else:
+            await hass.services.async_call(
+                "button",
+                "press",
+                {"entity_id": "button.brezza_refresh_saved_bottles"},
+                blocking=True,
+            )
+    await settle(hass)
+    (flow,) = hass.config_entries.flow.async_progress()
+    assert flow["context"]["source"] == "reauth"
+    assert cloud.started == []
