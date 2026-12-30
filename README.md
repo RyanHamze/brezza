@@ -2,7 +2,9 @@
 
 Custom Home Assistant integration for the Baby Brezza Formula Pro Advanced WiFi machine.
 
-This integration creates a sensor for your Baby Brezza machine and exposes services that can start a saved bottle preset. It is designed so the service can be called from Home Assistant scripts, Google Home routines, and eventually Alexa routines.
+Pick a size from 2 to 8 oz, a water temperature, and formula or plain water, then make the bottle from a dashboard, script or voice routine. You can also see whether the funnel needs cleaning, the water is low or heating, and when the last bottle was made.
+
+**Each size and temperature must be saved as a bottle in the Baby Brezza app first.** The known Baby Brezza cloud API can only start saved bottles; it cannot set a size, temperature or powder amount directly.
 
 Credit to [@joncar](https://github.com/joncar/ha-fpa) for the original Baby Brezza cloud API research.
 
@@ -37,6 +39,10 @@ These buttons open the right page in your own Home Assistant instance. They do n
 6. Install **Brezza**.
 7. Restart Home Assistant.
 
+## Upgrading From 1.0
+
+Your sensor, its entity ID and `bottle_id` calls keep working. One change: `make_bottle` now fails with an error when the machine is not ready, where it used to do nothing. A script stops there unless the step has `continue_on_error: true`.
+
 ## Setup
 
 1. In Home Assistant, go to **Settings > Devices & services**.
@@ -46,50 +52,60 @@ These buttons open the right page in your own Home Assistant instance. They do n
 
 After setup, Home Assistant should create a sensor for your machine, likely named `sensor.brezza` if the machine is named "Brezza" in the Baby Brezza app.
 
-## Finding Your Bottle ID
+## Controls
 
-The Baby Brezza cloud API uses numeric IDs for saved bottle presets.
+| Entity | What it does |
+| --- | --- |
+| Bottle size | 2, 3, 4, 5, 6, 7 or 8 oz of water |
+| Water temperature | Room, body, or slightly warmer than body |
+| Bottle type | Formula or water only |
+| Make bottle | Starts the saved bottle that matches the three choices |
+| Refresh saved bottles | Reads your bottles again after you change them in the app |
 
-After the integration is installed:
+Changing a choice never starts the machine. If no saved bottle matches exactly, nothing is made and the error tells you which one to save. If two match, for example with different formulas, use the action below with a bottle ID.
 
-1. Open the Brezza sensor in Home Assistant.
-2. Check its attributes.
-3. Look for attributes like:
+The app may limit how many bottles you can save, so save the combinations you use most. The powder setting is part of the saved bottle and can only be changed in the app.
 
-   ```text
-   bottle_1: 4oz - Formula Name
-   bottle_2: 6oz - Formula Name
-   ```
+## Status
 
-Use only the number after `bottle_` as your `bottle_id`.
+- **Machine:** ready, requesting bottle, making bottle, full bottle, funnel needs cleaning, funnel missing, lid open, low water, or no bottle
+- **Alerts:** funnel cleaning needed, funnel missing, lid open, low water, bottle missing, heating, cooling
+- **Settings:** temperature and powder. The temperature is the machine's setting, not a measurement.
+- **Last bottle:** when it was made, with its size and settings
 
-## Services
+The machine asks for a funnel cleaning after every 4 bottles. Cleaning is done by hand, so there is no control for it.
+
+## Actions
 
 ### `brezza.make_bottle`
 
-Starts the selected bottle preset.
+By size:
 
 ```yaml
-service: brezza.make_bottle
+action: brezza.make_bottle
+target:
+  entity_id: sensor.brezza
+data:
+  size: 4
+  temperature: body   # room, body or warm; optional if only one bottle has this size
+  water_only: false
+```
+
+Or by bottle ID, which is the number after `bottle_` in the attributes of the machine's sensor:
+
+```yaml
+action: brezza.make_bottle
 target:
   entity_id: sensor.brezza
 data:
   bottle_id: 1
 ```
 
-The machine must be in the `ready` state. If it is not ready, the service logs a warning and does nothing.
+The action fails with an error unless the machine is ready. If its sensor is `unavailable`, Home Assistant skips the action without an error, so check for that in automations you rely on. After a bottle is made, the machine is not ready again until that bottle has been taken away.
 
 ### `brezza.turn_on`
 
-Alias for `brezza.make_bottle`. This exists for voice assistant compatibility with Google Home and Alexa-style routines.
-
-```yaml
-service: brezza.turn_on
-target:
-  entity_id: sensor.brezza
-data:
-  bottle_id: 1
-```
+Same as `brezza.make_bottle`, for voice assistant routines.
 
 ## Google Home Setup
 
@@ -171,6 +187,8 @@ After syncing, try "Hey Google, turn on Make Bottle" or create a Google Home rou
 
 ## Notes
 
-- This integration uses the Baby Brezza cloud through `pybabyfpa`.
+- This integration is unofficial and uses the undocumented Baby Brezza cloud, which can change at any time. The protocol comes from [pybabyfpa](https://github.com/joncar/pybabyfpa).
+- Put an empty bottle in place before starting one remotely, and check the temperature before feeding.
+- There is no way to stop a bottle from Home Assistant. Use the button on the machine.
 - It requires the machine to be connected to WiFi and visible in the Baby Brezza app.
 - It does not bypass any physical machine checks. If the machine reports low water, missing bottle, lid open, funnel issue, or another non-ready state, bottle creation is blocked.
