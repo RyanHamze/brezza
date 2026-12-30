@@ -26,18 +26,19 @@ These buttons open the right page in your own Home Assistant instance. They do n
 
 ## Installation With HACS
 
+If **Brezza** already shows up when you search HACS, download it there and skip to step 6.
+
 1. In Home Assistant, open HACS.
-2. Go to **Integrations**.
-3. Open the three-dot menu and choose **Custom repositories**.
-4. Add this repository URL:
+2. Open the three-dot menu and choose **Custom repositories**.
+3. Add this repository URL:
 
    ```text
    https://github.com/RyanHamze/brezza
    ```
 
-5. Set the category to **Integration**.
-6. Install **Brezza**.
-7. Restart Home Assistant.
+4. Set the type to **Integration**.
+5. Install **Brezza**.
+6. Restart Home Assistant.
 
 ## Upgrading From 1.0
 
@@ -187,6 +188,7 @@ After syncing, try "Hey Google, turn on Make Bottle" or create a Google Home rou
 
 ## Notes
 
+- Version 1.1.0 was tested against a simulated Baby Brezza cloud, not yet on a real machine. Make your first bottle water only, and stay with it.
 - This integration is unofficial and uses the undocumented Baby Brezza cloud, which can change at any time. The protocol comes from [pybabyfpa](https://github.com/joncar/pybabyfpa).
 - Put an empty bottle in place before starting one remotely, and check the temperature before feeding.
 - There is no way to stop a bottle from Home Assistant. Use the button on the machine.
