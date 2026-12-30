@@ -8,6 +8,14 @@
           "email": "Email",
           "password": "Password"
         }
+      },
+      "reauth_confirm": {
+        "title": "Sign in to Brezza again",
+        "description": "Baby Brezza no longer accepts the saved sign-in. Enter the email and password you use in the Baby Brezza app.",
+        "data": {
+          "email": "Email",
+          "password": "Password"
+        }
       }
     },
     "error": {
@@ -16,7 +24,172 @@
       "unknown": "Unexpected error. Check the Home Assistant logs."
     },
     "abort": {
-      "already_configured": "Brezza is already set up."
+      "already_configured": "Brezza is already set up.",
+      "reauth_successful": "Signed in again.",
+      "wrong_account": "That is a different Baby Brezza account."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "funnel_cleaning_needed": {
+        "name": "Funnel cleaning needed"
+      },
+      "funnel_missing": {
+        "name": "Funnel missing"
+      },
+      "lid_open": {
+        "name": "Lid open"
+      },
+      "low_water": {
+        "name": "Low water"
+      },
+      "bottle_missing": {
+        "name": "Bottle missing"
+      },
+      "heating": {
+        "name": "Heating"
+      },
+      "cooling": {
+        "name": "Cooling"
+      }
+    },
+    "button": {
+      "make_bottle": {
+        "name": "Make bottle"
+      },
+      "refresh": {
+        "name": "Refresh saved bottles"
+      }
+    },
+    "select": {
+      "bottle_size": {
+        "name": "Bottle size"
+      },
+      "water_temperature": {
+        "name": "Water temperature",
+        "state": {
+          "room": "Room temperature",
+          "body": "Body temperature",
+          "warm": "Slightly warmer than body"
+        }
+      },
+      "bottle_type": {
+        "name": "Bottle type",
+        "state": {
+          "formula": "Formula",
+          "water": "Water only"
+        }
+      }
+    },
+    "sensor": {
+      "status": {
+        "state": {
+          "requesting_bottle": "Requesting bottle",
+          "making_bottle": "Making bottle",
+          "full_bottle": "Full bottle",
+          "funnel_cleaning": "Funnel needs cleaning",
+          "funnel_missing": "Funnel missing",
+          "lid_open": "Lid open",
+          "low_water": "Low water",
+          "no_bottle": "No bottle",
+          "ready": "Ready"
+        }
+      },
+      "temperature_setting": {
+        "name": "Temperature setting",
+        "state": {
+          "room": "Room temperature",
+          "body": "Body temperature",
+          "warm": "Slightly warmer than body"
+        }
+      },
+      "powder_setting": {
+        "name": "Powder setting"
+      },
+      "last_bottle": {
+        "name": "Last bottle"
+      }
+    }
+  },
+  "selector": {
+    "temperature": {
+      "options": {
+        "room": "Room temperature",
+        "body": "Body temperature",
+        "warm": "Slightly warmer than body"
+      }
+    }
+  },
+  "services": {
+    "make_bottle": {
+      "name": "Make bottle",
+      "description": "Makes a bottle that is saved in the Baby Brezza app. Fails if the machine is not ready.",
+      "fields": {
+        "size": {
+          "name": "Size",
+          "description": "Ounces of water. A bottle with this size must be saved in the Baby Brezza app. Use either size or bottle ID."
+        },
+        "temperature": {
+          "name": "Temperature",
+          "description": "Water temperature setting. Leave empty if only one saved bottle has this size."
+        },
+        "water_only": {
+          "name": "Water only",
+          "description": "Use a saved water-only bottle instead of formula. Only used together with size."
+        },
+        "bottle_id": {
+          "name": "Bottle ID",
+          "description": "The number after bottle_ in the attributes of the machine's sensor."
+        }
+      }
+    },
+    "turn_on": {
+      "name": "Turn on",
+      "description": "Same as Make bottle, for voice assistant routines.",
+      "fields": {
+        "size": {
+          "name": "Size",
+          "description": "Ounces of water. A bottle with this size must be saved in the Baby Brezza app. Use either size or bottle ID."
+        },
+        "temperature": {
+          "name": "Temperature",
+          "description": "Water temperature setting. Leave empty if only one saved bottle has this size."
+        },
+        "water_only": {
+          "name": "Water only",
+          "description": "Use a saved water-only bottle instead of formula. Only used together with size."
+        },
+        "bottle_id": {
+          "name": "Bottle ID",
+          "description": "The number after bottle_ in the attributes of the machine's sensor."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "cannot_connect": {
+      "message": "Could not reach Baby Brezza, so nothing was started."
+    },
+    "not_ready": {
+      "message": "The machine cannot make a bottle now: {state}."
+    },
+    "unknown_bottle": {
+      "message": "No saved bottle has ID {bottle_id}."
+    },
+    "nothing_chosen": {
+      "message": "Choose a bottle size and water temperature first."
+    },
+    "no_matching_bottle": {
+      "message": "No saved bottle matches {size} oz, temperature {temperature}, {type}. Save one with these settings in the Baby Brezza app and try again."
+    },
+    "several_matching_bottles": {
+      "message": "More than one saved bottle matches {size} oz, temperature {temperature}, {type}: {bottles}. Use the Make bottle action with a bottle ID."
+    },
+    "start_rejected": {
+      "message": "Baby Brezza refused to start the bottle."
+    },
+    "start_uncertain": {
+      "message": "Lost contact with Baby Brezza while starting the bottle. Check the machine before trying again."
     }
   }
 }

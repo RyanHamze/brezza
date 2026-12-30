@@ -1,16 +1,24 @@
-"""Brezza sensor platform."""
+"""Brezza sensors and the make_bottle action."""
 
-import logging
+from __future__ import annotations
 
-import pybabyfpa
 import voluptuous as vol
 
-from homeassistant.components.sensor import SensorEntity
+from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
+from homeassistant.const import EntityCategory
 from homeassistant.helpers import config_validation as cv, entity_platform
 
-from .const import ATTR_BOTTLE_ID, DOMAIN
-
-_LOGGER = logging.getLogger(__name__)
+from .const import (
+    ATTR_BOTTLE_ID,
+    ATTR_SIZE,
+    ATTR_TEMPERATURE,
+    ATTR_WATER_ONLY,
+    MAX_OUNCES,
+    MIN_OUNCES,
+    TEMPERATURES,
+)
+from .entity import BrezzaEntity
+from .machine import BLOCKING_ALERTS
 
 STATE_ICONS = {
     "requesting_bottle": "mdi:transfer-down",
@@ -24,156 +32,138 @@ STATE_ICONS = {
     "ready": "mdi:cup-outline",
 }
 
+MAKE_BOTTLE_SCHEMA = {
+    vol.Exclusive(ATTR_BOTTLE_ID, "bottle"): cv.positive_int,
+    vol.Exclusive(ATTR_SIZE, "bottle"): vol.All(
+        vol.Coerce(int), vol.Range(min=MIN_OUNCES, max=MAX_OUNCES)
+    ),
+    vol.Optional(ATTR_TEMPERATURE): vol.In(list(TEMPERATURES.values())),
+    vol.Optional(ATTR_WATER_ONLY, default=False): cv.boolean,
+}
 
-async def async_setup_entry(hass, config_entry, async_add_entities, discovery_info=None):
-    """Set up Brezza sensors."""
-    api = hass.data[DOMAIN][config_entry.entry_id]
 
-    if not api.has_me:
-        await api.get_me()
-
-    for device in api.devices:
-        await api.connect_to_device(device.device_id)
-
-    entities = [BrezzaSensor(api, device) for device in api.devices]
-    async_add_entities(entities)
-
+async def async_setup_entry(hass, entry, async_add_entities):
+    """Set up the sensors."""
+    async_add_entities(
+        cls(machine)
+        for machine in entry.runtime_data
+        for cls in (
+            BrezzaSensor,
+            BrezzaTemperatureSetting,
+            BrezzaPowderSetting,
+            BrezzaLastBottle,
+        )
+    )
     platform = entity_platform.async_get_current_platform()
-
-    platform.async_register_entity_service(
-        "make_bottle",
-        {vol.Required(ATTR_BOTTLE_ID): cv.positive_int},
-        "make_bottle",
-    )
-
-    platform.async_register_entity_service(
-        "turn_on",
-        {vol.Required(ATTR_BOTTLE_ID): cv.positive_int},
-        "make_bottle",
-    )
+    for action in ("make_bottle", "turn_on"):
+        platform.async_register_entity_service(
+            action, MAKE_BOTTLE_SCHEMA, "async_make_bottle"
+        )
 
 
-class BrezzaSensor(SensorEntity):
-    """Represents the Brezza machine state."""
+class BrezzaSensor(BrezzaEntity, SensorEntity):
+    """The overall machine state."""
 
-    def __init__(self, api: pybabyfpa.Fpa, device: pybabyfpa.FpaDevice):
-        """Initialize."""
-        self._api = api
-        self._device = device
-        self._bottle_requested = False
-        self._bottle_ready = False
-        self._prev_making = False
-        self._prev_no_bottle = False
+    _attr_name = None
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = list(STATE_ICONS)
 
-    async def async_added_to_hass(self):
-        """Subscribe to device updates."""
-        self._prev_making = False
-        self._prev_no_bottle = False
-
-        def on_update(device: pybabyfpa.FpaDevice):
-            if device.device_id != self._device.device_id:
-                return
-            if not self._prev_making and device.shadow.making_bottle:
-                self._bottle_requested = False
-            if (
-                self._prev_making
-                and not device.shadow.making_bottle
-                and not device.shadow.bottle_missing
-            ):
-                self._bottle_ready = True
-            if not self._prev_no_bottle and device.shadow.bottle_missing:
-                self._bottle_requested = False
-                self._bottle_ready = False
-            self._prev_making = device.shadow.making_bottle
-            self._prev_no_bottle = device.shadow.bottle_missing
-            self._device = device
-            self.schedule_update_ha_state()
-
-        self.async_on_remove(self._api.add_listener(on_update))
+    def __init__(self, machine):
+        """Initialize, keeping the unique ID used by version 1.0."""
+        super().__init__(machine, "status")
+        self._attr_unique_id = machine.device_id
 
     @property
-    def unique_id(self) -> str:
-        return self._device.device_id
-
-    @property
-    def name(self) -> str:
-        return self._device.title
-
-    @property
-    def available(self) -> bool:
-        return self._device.connected
-
-    @property
-    def should_poll(self) -> bool:
-        return False
-
-    @property
-    def device_info(self) -> dict:
-        return {
-            "identifiers": {(DOMAIN, self._device.device_id)},
-            "manufacturer": "Baby Brezza",
-            "model": "Formula Pro Advanced WiFi",
-            "name": self._device.title,
-        }
-
-    @property
-    def state(self) -> str:
-        if self._bottle_requested:
-            return "requesting_bottle"
-        if self._device.shadow.making_bottle:
-            return "making_bottle"
-        if self._bottle_ready:
-            return "full_bottle"
-        if self._device.shadow.funnel_cleaning_needed:
-            return "funnel_cleaning"
-        if self._device.shadow.funnel_out:
-            return "funnel_missing"
-        if self._device.shadow.lid_open:
-            return "lid_open"
-        if self._device.shadow.low_water:
-            return "low_water"
-        if self._device.shadow.bottle_missing:
-            return "no_bottle"
-        return "ready"
+    def native_value(self) -> str:
+        """Return the state."""
+        return self.machine.state
 
     @property
     def assumed_state(self) -> bool:
-        return self._bottle_requested
+        """Whether the state is a request the machine has not confirmed."""
+        return self.machine.requested
 
     @property
     def icon(self) -> str:
-        return STATE_ICONS.get(self.state, "mdi:baby-bottle")
+        """Return an icon for the state."""
+        return STATE_ICONS[self.machine.state]
 
     @property
     def extra_state_attributes(self) -> dict:
+        """Return settings, alerts and saved bottles."""
+        settings = self.machine.settings
         attrs = {
-            "temperature": self._device.shadow.temperature,
-            "powder": self._device.shadow.powder,
-            "volume": self._device.shadow.volume,
-            "volume_unit": self._device.shadow.volume_unit,
-            "making_bottle": self._device.shadow.making_bottle,
-            "water_only": self._device.shadow.water_only,
-            "no_bottle": self._device.shadow.bottle_missing,
-            "low_water": self._device.shadow.low_water,
-            "lid_open": self._device.shadow.lid_open,
-            "funnel_missing": self._device.shadow.funnel_out,
-            "funnel_cleaning": self._device.shadow.funnel_cleaning_needed,
+            "temperature": settings.get("temperature"),
+            "powder": settings.get("powder"),
+            "volume": settings.get("volume"),
+            "volume_unit": settings.get("volumeUnit"),
+            "making_bottle": self.machine.making,
+            "water_only": settings.get("waterOnly"),
         }
-        for bottle in self._device.bottles:
-            attrs[f"bottle_{bottle.id}"] = (
-                f"{bottle.volume}{bottle.volume_unit} - {str(bottle.formula)}"
-            )
+        for name, key in BLOCKING_ALERTS.items():
+            attrs[name] = bool(self.machine.alert(key))
+        for preset in self.machine.presets.values():
+            attrs[f"bottle_{preset.id}"] = preset.summary
         return attrs
 
-    async def make_bottle(self, **kwargs):
-        """Start making a bottle. Only runs when machine is ready."""
-        bottle_id = kwargs.get(ATTR_BOTTLE_ID)
-        if self.state != "ready":
-            _LOGGER.warning(
-                "Brezza cannot make a bottle right now. Current state: %s", self.state
-            )
-            return
-        _LOGGER.info("Brezza: starting bottle preset %s", bottle_id)
-        self._bottle_requested = True
-        self.schedule_update_ha_state()
-        await self._api.start_bottle(bottle_id)
+    async def async_make_bottle(self, **kwargs) -> None:
+        """Handle the make_bottle and turn_on actions."""
+        await self.machine.async_make_bottle(**kwargs)
+
+
+class BrezzaTemperatureSetting(BrezzaEntity, SensorEntity):
+    """The temperature setting on the machine; not a measurement."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = list(TEMPERATURES.values())
+
+    def __init__(self, machine):
+        """Initialize."""
+        super().__init__(machine, "temperature_setting")
+
+    @property
+    def native_value(self) -> str | None:
+        """Return the setting."""
+        return TEMPERATURES.get(self.machine.settings.get("temperature"))
+
+
+class BrezzaPowderSetting(BrezzaEntity, SensorEntity):
+    """The powder setting on the machine."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, machine):
+        """Initialize."""
+        super().__init__(machine, "powder_setting")
+
+    @property
+    def native_value(self) -> int | None:
+        """Return the setting."""
+        return self.machine.settings.get("powder")
+
+
+class BrezzaLastBottle(BrezzaEntity, SensorEntity):
+    """When the last bottle was made."""
+
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+
+    def __init__(self, machine):
+        """Initialize."""
+        super().__init__(machine, "last_bottle")
+
+    @property
+    def native_value(self):
+        """Return the completion time."""
+        return self.machine.last_bottle_time
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        """Describe the bottle."""
+        bottle = self.machine.last_bottle or {}
+        return {
+            "volume": bottle.get("volume"),
+            "volume_unit": bottle.get("volumeUnit"),
+            "temperature": TEMPERATURES.get(bottle.get("temperature")),
+            "powder": bottle.get("powderSetting"),
+            "water_only": bottle.get("waterOnly"),
+        }

@@ -2,35 +2,72 @@
 
 from __future__ import annotations
 
-import logging
+from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.const import Platform
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.storage import Store
 
-import pybabyfpa
+from .api import BrezzaAuthError, BrezzaClient, BrezzaError
+from .const import CONF_REFRESH_TOKEN, DOMAIN
+from .machine import BrezzaMachine
 
-from .const import DOMAIN
+PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.SELECT, Platform.SENSOR]
 
-_LOGGER = logging.getLogger(__name__)
-
-PLATFORMS = ["sensor"]
+type BrezzaConfigEntry = ConfigEntry[list[BrezzaMachine]]
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+def _store(hass: HomeAssistant, entry: ConfigEntry) -> Store[dict[str, Any]]:
+    return Store(hass, 1, f"{DOMAIN}.{entry.entry_id}")
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: BrezzaConfigEntry) -> bool:
     """Set up Brezza from a config entry."""
-    api = pybabyfpa.Fpa()
-    await api.refresh(entry.data["refresh_token"])
-    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = api
+
+    @callback
+    def save_token(token: str) -> None:
+        hass.config_entries.async_update_entry(
+            entry, data={**entry.data, CONF_REFRESH_TOKEN: token}
+        )
+
+    client = BrezzaClient(
+        async_get_clientsession(hass), entry.data[CONF_REFRESH_TOKEN], save_token
+    )
+    store = _store(hass, entry)
+    saved = await store.async_load() or {}
+    try:
+        machines = [
+            BrezzaMachine(hass, entry, client, store, saved, data)
+            for data in await client.get_devices()
+        ]
+        for machine in machines:
+            await machine.async_refresh()
+    except BrezzaAuthError as err:
+        raise ConfigEntryAuthFailed from err
+    except BrezzaError as err:
+        raise ConfigEntryNotReady(str(err)) from err
+
+    entry.runtime_data = machines
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    _LOGGER.info("Brezza integration loaded successfully")
+    for machine in machines:
+        entry.async_create_background_task(
+            hass, machine.async_listen(), "brezza_listen"
+        )
     return True
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Unload Brezza config entry."""
-    unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
-    if unload_ok:
-        api = hass.data[DOMAIN].pop(entry.entry_id)
-        if api:
-            await api.close()
-    return unload_ok
+async def async_unload_entry(hass: HomeAssistant, entry: BrezzaConfigEntry) -> bool:
+    """Unload a config entry."""
+    unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if unloaded:
+        for machine in entry.runtime_data:
+            await machine.async_stop()
+    return unloaded
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: BrezzaConfigEntry) -> None:
+    """Delete what was remembered about the machines."""
+    await _store(hass, entry).async_remove()
