@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Connect Brezza",
-        "description": "Enter the same email and password you use in the Baby Brezza app.",
+        "description": "This is an unofficial hobby project for educational purposes only. It is not affiliated with or supported by Baby Brezza, comes with no warranty, and is used at your own risk. Always check a bottle yourself before feeding.\n\nEnter the same email and password you use in the Baby Brezza app.",
         "data": {
           "email": "Email",
           "password": "Password"

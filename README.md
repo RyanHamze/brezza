@@ -1,6 +1,9 @@
 # Brezza
 
-Custom Home Assistant integration for the Baby Brezza Formula Pro Advanced WiFi machine.
+Unofficial Home Assistant integration for the Baby Brezza Formula Pro Advanced WiFi machine.
+
+> [!WARNING]
+> **This is not an official Baby Brezza product or app.** It is an independent hobby project for educational purposes only, provided as is and without any warranty. You use it at your own risk. See the [full disclaimer](#disclaimer).
 
 Pick a size from 2 to 8 oz, a water temperature, and formula or plain water, then make the bottle from a dashboard, script or voice routine. You can also see whether the funnel needs cleaning, the water is low or heating, and when the last bottle was made.
 
@@ -188,9 +191,19 @@ After syncing, try "Hey Google, turn on Make Bottle" or create a Google Home rou
 
 ## Notes
 
-- Version 1.1.0 was tested against a simulated Baby Brezza cloud, not yet on a real machine. Make your first bottle water only, and stay with it.
+- Version 1.1 was tested against a simulated Baby Brezza cloud, not yet on a real machine. Make your first bottle water only, and stay with it.
 - This integration is unofficial and uses the undocumented Baby Brezza cloud, which can change at any time. The protocol comes from [pybabyfpa](https://github.com/joncar/pybabyfpa).
 - Put an empty bottle in place before starting one remotely, and check the temperature before feeding.
 - There is no way to stop a bottle from Home Assistant. Use the button on the machine.
 - It requires the machine to be connected to WiFi and visible in the Baby Brezza app.
 - It does not bypass any physical machine checks. If the machine reports low water, missing bottle, lid open, funnel issue, or another non-ready state, bottle creation is blocked.
+
+## Disclaimer
+
+- **Not official.** This project is not affiliated with, authorized, endorsed or supported by Baby Brezza or its parent or related companies. "Baby Brezza" and related names and trademarks belong to their owners and are used only to say which machine this works with.
+- **Educational purposes only.** This is an independent hobby project. It is not a medical, safety or infant-feeding product, and nothing here is medical or feeding advice.
+- **You are responsible.** The machine dispenses hot water and infant formula. Always follow the manufacturer's instructions, stay with the machine while it runs, and check the bottle's contents, amount, mixture and temperature yourself before feeding a baby. Do not rely on this integration for feeding, safety or cleaning reminders.
+- **No warranty.** It relies on an undocumented cloud service and may be wrong, stop working or behave unexpectedly at any time. Using it may affect your warranty or go against the terms of your Baby Brezza account; checking that is up to you.
+- **No liability.** To the fullest extent permitted by law, the authors and contributors are not liable for any claim, injury, illness, loss or damage of any kind arising from the use of, or inability to use, this software.
+
+By installing or using this integration, you accept these terms. The software is provided under the [MIT License](LICENSE), which includes its own warranty and liability disclaimer.
